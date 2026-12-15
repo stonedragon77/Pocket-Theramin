@@ -42,6 +42,84 @@ h1{font:600 24px/1.05 Unbounded,sans-serif;margin:0}
 <label>Sweep <select id="sweep"><option value="60">60°</option><option value="90" selected>90°</option><option value="140">140°</option></select></label>
 <button id="echo" class="on">Echo</button>
 </div>
+<style>
+#intro{position:fixed;inset:0;z-index:9;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding:18px 16px;gap:10px;text-align:center}
+#intro[hidden]{display:none}
+#intro .k{color:var(--dim);font-size:13px;margin-top:4px}
+#ititle{font:600 28px/1.1 Unbounded,sans-serif;margin:0;max-width:520px}
+#isub{color:var(--dim);max-width:420px;margin:0;min-height:48px}
+#icv{flex:1;width:100%;max-width:560px;min-height:220px;background:var(--pad);border-radius:18px;border:1px solid #4a1820}
+#dots{display:flex;gap:8px}#dots i{width:9px;height:9px;border-radius:50%;background:#5a2028}#dots i.on{background:var(--hot)}
+#ibtn{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#inext{background:var(--hot);border-color:var(--hot);color:#2a0d12;font-weight:600;min-width:150px}
+#help{width:44px;padding:0;border-radius:50%}
+</style>
+<button id="help" aria-label="Show instructions">?</button>
+<div id="intro" role="dialog" aria-label="How to play">
+<div class="k">How to play · <span id="istep">1 of 4</span></div>
+<h2 id="ititle"></h2>
+<p id="isub"></p>
+<canvas id="icv"></canvas>
+<div id="dots"></div>
+<div id="ibtn"><button id="iskip">Skip</button><button id="inext">Next</button></div>
+</div>
+<script>
+{
+const intro=document.getElementById('intro'),ic=document.getElementById('icv'),ix=ic.getContext('2d');
+const T=document.getElementById('ititle'),S=document.getElementById('isub'),N=document.getElementById('inext'),dots=document.getElementById('dots'),stepEl=document.getElementById('istep');
+const HOT='#ff6b4a',ICE='#8fe3ff',DIM='#c79a92',INK='#ffe9e4';
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function phone(x,y,ang,len,wid){ix.save();ix.translate(x,y);ix.rotate(ang);ix.fillStyle='#44161d';ix.strokeStyle=INK;ix.lineWidth=2;ix.beginPath();ix.roundRect(-wid/2,-len,wid,len,8);ix.fill();ix.stroke();ix.fillStyle=HOT;ix.beginPath();ix.arc(0,-len+10,4,0,7);ix.fill();ix.restore()}
+function you(x,y,r){ix.fillStyle='#5a2028';ix.beginPath();ix.arc(x,y,r,0,7);ix.fill();ix.fillStyle=DIM;ix.font='13px Inter,sans-serif';ix.textAlign='center';ix.fillText('you',x,y+4)}
+function label(t,x,y,c){ix.fillStyle=c||DIM;ix.font='13px Inter,sans-serif';ix.textAlign='center';ix.fillText(t,x,y)}
+const scenes=[
+ {t:'Hold it like a wand',s:'Phone flat, screen up, top edge pointing away from you.',d(w,h,p){
+   const cx=w/2,by=h*.82,len=Math.min(h*.42,150),bob=Math.sin(p*6.28)*4;
+   you(cx,by,26);phone(cx,by-30+bob,0,len,len*.48);
+   ix.strokeStyle=ICE;ix.setLineDash([6,6]);ix.lineWidth=2;ix.beginPath();ix.moveTo(cx,by-40-len);ix.lineTo(cx,h*.08);ix.stroke();ix.setLineDash([]);
+   label('pointing this way',cx,h*.06+4,ICE)}},
+ {t:'Sweep left and right',s:'Aiming left plays low notes. Aiming right plays high notes.',d(w,h,p){
+   const cx=w/2,by=h*.86,R=Math.min(w*.42,h*.7),a=Math.sin(p*6.28)*.7,n=9;
+   for(let i=0;i<n;i++){const t=-.8+1.6*i/(n-1),x=cx+Math.sin(t)*R,y=by-Math.cos(t)*R,hit=Math.abs(t-a)<.1;
+     ix.fillStyle=hit?ICE:'#5a2028';ix.beginPath();ix.arc(x,y,hit?11:7,0,7);ix.fill()}
+   label('low',cx-Math.sin(.8)*R-8,by-Math.cos(.8)*R+30);label('high',cx+Math.sin(.8)*R+8,by-Math.cos(.8)*R+30);
+   you(cx,by,22);phone(cx,by-24,a,Math.min(R*.45,110),40)}},
+ {t:'Raise the tip to get louder',s:'Point down to fade out. Tilt up to swell. (Side view.)',d(w,h,p){
+   const hx=w*.3,hy=h*.62,ang=(-15+60*(.5-.5*Math.cos(p*6.28)))*Math.PI/180,L=Math.min(w*.3,140);
+   ix.strokeStyle='#5a2028';ix.lineWidth=10;ix.lineCap='round';ix.beginPath();ix.moveTo(hx-60,hy+20);ix.lineTo(hx,hy);ix.stroke();
+   ix.save();ix.translate(hx,hy);ix.rotate(-ang);ix.fillStyle='#44161d';ix.strokeStyle=INK;ix.lineWidth=2;ix.fillRect(0,-5,L,10);ix.strokeRect(0,-5,L,10);ix.restore();
+   const lv=Math.max(0,Math.min(1,(ang*180/Math.PI+15)/60)),tx=hx+Math.cos(-ang)*L,ty=hy+Math.sin(-ang)*L;
+   ix.strokeStyle=HOT;ix.lineWidth=3;for(let i=1;i<=3;i++){ix.globalAlpha=lv*(1-i*.2);ix.beginPath();ix.arc(tx,ty,i*14*(.5+lv),-.8-ang,.8-ang);ix.stroke()}ix.globalAlpha=1;
+   const bx=w*.82,bh=h*.6,by=h*.8;ix.fillStyle='#5a2028';ix.fillRect(bx-10,by-bh,20,bh);ix.fillStyle=HOT;ix.fillRect(bx-10,by-bh*lv,20,bh*lv);label('volume',bx,by+20)}},
+ {t:'Thumb on the pad to play',s:'Sound plays while your thumb rests on the pad. Aim at your middle note and tap Center anytime.',d(w,h,p){
+   const pw=Math.min(w*.5,200),ph=Math.min(h*.85,330),x=w/2-pw/2,y=h/2-ph/2;
+   ix.fillStyle='#2a0d12';ix.strokeStyle=INK;ix.lineWidth=2;ix.beginPath();ix.roundRect(x,y,pw,ph,16);ix.fill();ix.stroke();
+   ix.fillStyle='#170609';ix.fillRect(x+10,y+30,pw-20,ph*.55);
+   const on=(p%1)<.6,r=18+(on?Math.sin(p*20)*3:0);
+   ix.fillStyle=on?'rgba(255,107,74,.85)':'rgba(255,107,74,.2)';ix.beginPath();ix.arc(w/2,y+30+ph*.3,r,0,7);ix.fill();
+   label(on?'sound on':'lift = silence',w/2,y+30+ph*.3+40,on?ICE:DIM);
+   ix.fillStyle=ICE;ix.beginPath();ix.roundRect(x+14,y+ph*.7+10,pw*.42,30,8);ix.fill();ix.fillStyle='#12262b';ix.font='600 13px Inter,sans-serif';ix.textAlign='center';ix.fillText('Center',x+14+pw*.21,y+ph*.7+30)}}
+];
+let i=0,t0=performance.now(),run=true;
+dots.innerHTML=scenes.map(()=>'<i></i>').join('');
+function show(n){i=n;t0=performance.now();T.textContent=scenes[i].t;S.textContent=scenes[i].s;stepEl.textContent=(i+1)+' of '+scenes.length;N.textContent=i===scenes.length-1?"Let's play":'Next';[...dots.children].forEach((d,k)=>d.classList.toggle('on',k===i))}
+function size(){const r=ic.getBoundingClientRect(),d=devicePixelRatio||1;ic.width=r.width*d;ic.height=r.height*d;ix.setTransform(d,0,0,d,0,0)}
+const ro=new ResizeObserver(size);ro.observe(ic);
+function loop(now){
+  if(!run)return;
+  const d=devicePixelRatio||1,w=ic.width/d,h=ic.height/d,el=now-t0;
+  if(!still&&el>5000&&i<scenes.length-1)show(i+1);
+  ix.clearRect(0,0,w,h);scenes[i].d(w,h,still?.3:(el/2200)%1);
+  requestAnimationFrame(loop);
+}
+function close(){intro.hidden=true;run=false;try{localStorage.setItem('ptIntro','1')}catch(e){}}
+function open(){intro.hidden=false;run=true;show(0);requestAnimationFrame(loop)}
+N.onclick=()=>i<scenes.length-1?show(i+1):close();
+document.getElementById('iskip').onclick=close;
+const hb=document.getElementById('help');document.getElementById('ctl').appendChild(hb);hb.onclick=open;
+open();
+}
+</script>
 <script>
 {
 const $=id=>document.getElementById(id);
