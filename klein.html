@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>4D Klein bottle</title>
+<style>
+:root{color-scheme:dark;--bg:#12060a;--ink:#ffe9e4;--dim:#c79a92;--hot:#ff6b4a;--ice:#8fe3ff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif;overflow:hidden}
+canvas{display:block;touch-action:none}
+#ui{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(18,6,10,.92) 18%);}
+#top{position:fixed;left:14px;right:14px;top:12px;pointer-events:none}
+h1{font-size:20px;margin:0}
+#info{color:var(--dim);font-size:13px;margin:2px 0 0;max-width:520px}
+.row{display:flex;align-items:center;gap:10px;margin:4px 0}
+.row label{width:96px;font-size:13px;color:var(--dim);flex:none}
+input[type=range]{flex:1;accent-color:var(--hot);height:36px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #6a2630;background:#44161d;color:var(--ink)}
+button.on{background:var(--ice);color:#12262b;border-color:var(--ice)}
+#ar{background:var(--hot);color:#2a0d12;border-color:var(--hot)}
+#ar[disabled]{opacity:.35}
+#legend{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);margin-top:4px}
+#legend i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#8fe3ff,#b48cff,#ff6b4a)}
+#msg{font-size:13px;color:var(--ice);min-height:18px}
+#hide{position:fixed;right:12px;top:12px}
+</style>
+</head>
+<body>
+<div id="top"><h1>4D Klein bottle</h1><p id="info">A bottle with no inside or outside. In our 3D space it seems to pass through itself. Color shows where each part sits in the fourth dimension. Where it seems to touch itself, the colors differ: in 4D, it never touches.</p></div>
+<button id="hide">Hide controls</button>
+<div id="ui">
+  <div id="msg"></div>
+  <div class="row"><label for="xw">Turn X↔4D</label><input id="xw" type="range" min="-180" max="180" value="0"></div>
+  <div class="row"><label for="yw">Turn Y↔4D</label><input id="yw" type="range" min="-180" max="180" value="0"></div>
+  <div class="row"><label for="zw">Turn Z↔4D</label><input id="zw" type="range" min="-180" max="180" value="0"></div>
+  <div id="legend"><span>near in 4D</span><i></i><span>far in 4D</span></div>
+  <div class="btns">
+    <button id="spin">Auto-turn in 4D</button>
+    <button id="xray">X-ray</button>
+    <button id="reset">Reset</button>
+    <button id="ar" disabled>Walk-through AR</button>
+  </div>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const $=id=>document.getElementById(id);
+
+// ---- 4D Klein bottle: classic 3D bottle immersion lifted into 4D with w = sin(2u).
+// The lift separates the two sheets where the 3D bottle crosses itself, so the 4D surface is embedded (never touches itself).
+const NU=180,NV=72,S=1/2.2,CX=0.15,CY=2.1;
+function base(u,v){
+  const c=Math.cos(u),s=Math.sin(u),cv=Math.cos(v),sv=Math.sin(v);
+  const x=-2/15*c*(3*cv-30*s+90*c**4*s-60*c**6*s+5*c*cv*s);
+  const y=-1/15*s*(3*cv-3*c*c*cv-48*c**4*cv+48*c**6*cv-60*s+5*c*cv*s-5*c**3*cv*s-80*c**5*cv*s+80*c**7*cv*s);
+  const z=2/15*(3+5*c*s)*sv;
+  const w=1.5*Math.sin(2*u);
+  return [(x-CX)*S,(y-CY)*S,z*S,w*S];
+}
+const n=NU*NV,B=new Float32Array(n*4);
+for(let i=0;i<NU;i++)for(let j=0;j<NV;j++){const p=base(Math.PI*i/NU,2*Math.PI*j/NV);B.set(p,(i*NV+j)*4)}
+const idx=[];
+// the bottle closes on itself with a flip: (u=pi, v) is the same point as (u=0, pi-v)
+const at=(i,j)=>{j=((j%NV)+NV)%NV;if(i<NU)return i*NV+j;return (((NV/2-j)%NV)+NV)%NV};
+for(let i=0;i<NU;i++)for(let j=0;j<NV;j++){const a=at(i,j),b=at(i,j+1),c=at(i+1,j),d=at(i+1,j+1);idx.push(a,c,b,b,c,d)}
+const geo=new THREE.BufferGeometry();
+const pos=new Float32Array(n*3),col=new Float32Array(n*3);
+geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+geo.setIndex(idx);
+const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.45,metalness:.05,transparent:true,opacity:.92});
+const mesh=new THREE.Mesh(geo,mat);
+const group=new THREE.Group();group.add(mesh);
+
+const cNear=new THREE.Color('#8fe3ff'),cMid=new THREE.Color('#b48cff'),cFar=new THREE.Color('#ff6b4a'),tmp=new THREE.Color();
+const D=2.2; // distance of the 4D eye along w
+let ang={xw:0,yw:0,zw:0};
+function project(){
+  const r=[ang.xw,ang.yw,ang.zw].map(a=>a*Math.PI/180),cs=r.map(Math.cos),sn=r.map(Math.sin);
+  for(let k=0;k<n;k++){
+    let x=B[k*4],y=B[k*4+1],z=B[k*4+2],w=B[k*4+3],t;
+    t=x*cs[0]-w*sn[0];w=x*sn[0]+w*cs[0];x=t;   // rotate in x-w plane
+    t=y*cs[1]-w*sn[1];w=y*sn[1]+w*cs[1];y=t;   // y-w
+    t=z*cs[2]-w*sn[2];w=z*sn[2]+w*cs[2];z=t;   // z-w
+    const f=D/(D-w); // 4D perspective: nearer in w looks bigger
+    pos[k*3]=x*f;pos[k*3+1]=y*f;pos[k*3+2]=z*f;
+    const q=Math.max(0,Math.min(1,(w/0.75+1)/2));
+    if(q<.5)tmp.copy(cNear).lerp(cMid,q*2);else tmp.copy(cMid).lerp(cFar,(q-.5)*2);
+    col[k*3]=tmp.r;col[k*3+1]=tmp.g;col[k*3+2]=tmp.b;
+  }
+  geo.attributes.position.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.computeVertexNormals();geo.computeBoundingSphere();
+}
+
+// ---- scene
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();const BG=new THREE.Color('#12060a');scene.background=BG;
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.01,100);camera.position.set(0,-.5,5.2);
+scene.add(new THREE.HemisphereLight(0xffffff,0x332222,1.1));
+const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(2,3,2);scene.add(sun);
+const back=new THREE.DirectionalLight(0x8fe3ff,.6);back.position.set(-2,-1,-2);scene.add(back);
+scene.add(group);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,-.6,0);controls.enableDamping=true;controls.saveState();controls.minDistance=.4;controls.maxDistance=8;
+addEventListener('resize',()=>{if(renderer.xr.isPresenting)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+// ---- controls
+let spin=false,dirty=true;
+for(const k of['xw','yw','zw'])$(k).addEventListener('input',e=>{ang[k]=+e.target.value;dirty=true});
+$('spin').onclick=()=>{spin=!spin;$('spin').classList.toggle('on',spin)};
+$('xray').onclick=()=>{const on=mat.opacity>.6;mat.opacity=on?.35:.92;mat.depthWrite=!on;$('xray').classList.toggle('on',on)};
+$('reset').onclick=()=>{for(const k of['xw','yw','zw']){ang[k]=0;$(k).value=0}spin=false;$('spin').classList.remove('on');dirty=true;controls.reset()};
+let hidden=false;$('hide').onclick=()=>{hidden=!hidden;$('ui').style.display=hidden?'none':'';$('top').style.display=hidden?'none':'';$('hide').textContent=hidden?'Show controls':'Hide controls'};
+
+// ---- AR walk-through
+const msg=$('msg');
+if(navigator.xr&&isSecureContext)navigator.xr.isSessionSupported('immersive-ar').then(ok=>{$('ar').disabled=!ok;if(!ok)msg.textContent='Walk-through AR not available here. Drag to orbit, pinch to zoom.'}).catch(()=>{});
+else msg.textContent='Drag to orbit, pinch to zoom. Open on your phone in Chrome for walk-through AR.';
+$('ar').onclick=async()=>{
+  try{
+    const session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['dom-overlay'],domOverlay:{root:document.body}});
+    renderer.xr.setReferenceSpaceType('local');
+    scene.background=null;group.scale.setScalar(.55);group.position.set(0,-.25,-1.3);
+    await renderer.xr.setSession(session);
+    msg.textContent='Walk around it. Push your phone into the spot where it seems to cross itself.';
+    session.addEventListener('end',()=>{scene.background=BG;group.scale.setScalar(1);group.position.set(0,0,0);msg.textContent='';camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+  }catch(e){msg.textContent='Could not start AR: '+e.message}
+};
+
+// ---- loop
+let last=performance.now();
+renderer.setAnimationLoop(now=>{
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(spin){ang.zw=((ang.zw+dt*18+180)%360)-180;ang.xw=((ang.xw+dt*7+180)%360)-180;$('zw').value=ang.zw;$('xw').value=ang.xw;dirty=true}
+  if(dirty){project();dirty=false}
+  if(!renderer.xr.isPresenting)controls.update();
+  renderer.render(scene,camera);
+});
+</script>
+</body>
+</html>
