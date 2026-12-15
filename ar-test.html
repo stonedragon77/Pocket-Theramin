@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Walk-through AR test</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#2a0d12;color:#ffe9e4;font:17px/1.5 system-ui,sans-serif;padding:20px}
+h1{font-size:26px;margin:0 0 8px}
+#status{padding:14px;border-radius:12px;background:#170609;margin:14px 0}
+button{font:inherit;font-weight:600;min-height:52px;padding:0 22px;border-radius:12px;border:0;background:#ff6b4a;color:#2a0d12}
+button[disabled]{opacity:.4}
+#hud{position:fixed;left:12px;right:12px;bottom:24px;padding:12px;border-radius:12px;background:rgba(0,0,0,.6);color:#fff;font:16px/1.4 system-ui;text-align:center}
+.ok{color:#8fe3ff}.bad{color:#ff8a6e}
+</style>
+</head>
+<body>
+<h1>Walk-through AR test</h1>
+<p>This checks whether your phone can track your position as you walk, which the 4D walk-through needs.</p>
+<div id="status">Checking…</div>
+<button id="go" disabled>Start AR</button>
+<p style="color:#c79a92;font-size:14px">If it works: a glowing cube appears about one meter ahead. Walk around it and through it. The numbers at the bottom show how far you've moved, in meters.</p>
+<div id="overlay"><div id="hud" hidden>Starting…</div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const st=document.getElementById('status'),go=document.getElementById('go'),hud=document.getElementById('hud');
+function say(h){st.innerHTML=h}
+if(!window.isSecureContext){say('<span class="bad">This page must be opened over https.</span>')}
+else if(!navigator.xr){say('<span class="bad">No WebXR in this browser.</span> Open this page in Chrome. If it already is Chrome, this phone may not support web AR.')}
+else{
+  navigator.xr.isSessionSupported('immersive-ar').then(ok=>{
+    if(ok){say('<span class="ok">Good news: this phone supports walk-around AR.</span> Tap Start AR.');go.disabled=false}
+    else say('<span class="bad">Walk-around AR is not supported here.</span> Check that "Google Play Services for AR" is installed and updated, then reload. If it still fails, the Quest 3 is our backup.');
+  }).catch(e=>say('<span class="bad">Check failed:</span> '+e.message));
+}
+let renderer,scene,camera,cube,start=null;
+go.onclick=async()=>{
+  try{
+    const session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['dom-overlay'],domOverlay:{root:document.getElementById('overlay')}});
+    renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.xr.enabled=true;renderer.setSize(innerWidth,innerHeight);
+    document.body.appendChild(renderer.domElement);
+    scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.01,50);
+    const g=new THREE.BoxGeometry(.4,.4,.4);
+    cube=new THREE.Group();
+    cube.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xff6b4a,transparent:true,opacity:.25})));
+    cube.add(new THREE.LineSegments(new THREE.EdgesGeometry(g),new THREE.LineBasicMaterial({color:0x8fe3ff})));
+    cube.position.set(0,0,-1);scene.add(cube);
+    renderer.xr.setReferenceSpaceType('local');await renderer.xr.setSession(session);
+    hud.hidden=false;
+    session.addEventListener('end',()=>{hud.hidden=true;renderer.domElement.remove();say('AR session ended. Did the cube stay put while you walked?')});
+    renderer.setAnimationLoop((t,frame)=>{
+      cube.rotation.y=t/2000;
+      const p=renderer.xr.getCamera().position;
+      if(!start&&(p.x||p.y||p.z))start=p.clone();
+      if(start){const d=p.clone().sub(start);hud.textContent='Moved: left/right '+d.x.toFixed(2)+' m · up/down '+d.y.toFixed(2)+' m · fwd/back '+(-d.z).toFixed(2)+' m'}
+      renderer.render(scene,camera);
+    });
+  }catch(e){say('<span class="bad">Could not start AR:</span> '+e.message)}
+};
+</script>
+</body>
+</html>
