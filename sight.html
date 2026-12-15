@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>4D sight</title>
+<style>
+:root{color-scheme:dark;--bg:#12060a;--ink:#ffe9e4;--dim:#c79a92;--hot:#ff6b4a;--ice:#8fe3ff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif;overflow:hidden}
+canvas{display:block;touch-action:none}
+#top{position:fixed;left:14px;right:14px;top:12px;pointer-events:none}
+h1{font-size:20px;margin:0}
+#info{color:var(--dim);font-size:13px;margin:2px 0 0;max-width:520px}
+#ui{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(18,6,10,.92) 18%)}
+#msg{font-size:13px;color:var(--ice);min-height:18px;margin-bottom:4px}
+.row{display:flex;align-items:center;gap:10px}
+.row label{width:60px;font-size:13px;color:var(--dim);flex:none}
+input[type=range]{flex:1;accent-color:var(--hot);height:36px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+button{font:inherit;font-weight:600;min-height:46px;padding:0 14px;border-radius:10px;border:1px solid #6a2630;background:#44161d;color:var(--ink)}
+button.on{background:var(--ice);color:#12262b;border-color:var(--ice)}
+#sight{min-width:150px}
+#ar{background:var(--hot);color:#2a0d12;border-color:var(--hot)}
+#ar[disabled]{opacity:.35}
+#hide{position:fixed;right:12px;top:12px}
+</style>
+</head>
+<body>
+<div id="top"><h1>4D sight</h1><p id="info">A sealed house with a locked safe inside. Walls block your 3D eyes. A being with a fourth direction of space would see every room, and inside the safe, all at once.</p></div>
+<button id="hide">Hide controls</button>
+<div id="ui">
+  <div id="msg"></div>
+  <div class="row"><label for="size">Size</label><input id="size" type="range" min="10" max="150" value="45"></div>
+  <div class="btns">
+    <button id="sight">4D sight: off</button>
+    <button id="reach">Reach into the safe</button>
+    <button id="ar" disabled>Walk-around AR</button>
+  </div>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const $=id=>document.getElementById(id);
+
+// ---- scene
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();const BG=new THREE.Color('#12060a');scene.background=BG;
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.01,100);camera.position.set(1.9,1.6,2.9);
+scene.add(new THREE.HemisphereLight(0xffffff,0x3a2a24,1.2));
+const sun=new THREE.DirectionalLight(0xffffff,1.5);sun.position.set(2,4,3);scene.add(sun);
+const world=new THREE.Group();scene.add(world);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,.3,0);controls.enableDamping=true;controls.minDistance=.3;controls.maxDistance=8;
+addEventListener('resize',()=>{if(renderer.xr.isPresenting)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+// ---- build the house (units: meters at full size)
+const solids=[];
+function box(w,h,d,x,y,z,color,parent=world){
+  const g=new THREE.BoxGeometry(w,h,d),m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:.8}));
+  m.position.set(x,y,z);parent.add(m);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(g),new THREE.LineBasicMaterial({color:0xffe9e4,transparent:true,opacity:.75,depthTest:false}));
+  e.visible=false;e.renderOrder=2;m.add(e);
+  solids.push({m,e,color:new THREE.Color(color)});return m;
+}
+const W=1.2,D=.9,H=.6,T=.03;
+box(W+.06,.03,D+.06,0,-.015,0,'#4b3a2e');                      // floor
+box(W,H,T,0,H/2,-D/2,'#d9c7b8');                                // back wall
+box(T,H,D,-W/2,H/2,0,'#d9c7b8');box(T,H,D,W/2,H/2,0,'#d9c7b8'); // side walls
+box(.42,H,T,-.39,H/2,D/2,'#d9c7b8');box(.42,H,T,.39,H/2,D/2,'#d9c7b8');box(.36,.16,T,0,H-.08,D/2,'#d9c7b8'); // front wall
+box(.36,.44,T*.8,0,.22,D/2,'#8a5a3c');                          // closed front door
+box(T,H,D,.1,H/2,0,'#cdb8a6');                                  // inner wall between rooms
+box(W+.06,T,D+.06,0,H+.015,0,'#7a2e2a');                        // ceiling / flat roof
+// left room: table, chair, bookshelf
+box(.36,.03,.24,-.32,.24,-.05,'#9a6b45');for(const[x,z]of[[-.48,-.15],[-.16,-.15],[-.48,.05],[-.16,.05]])box(.025,.23,.025,x,.115,z,'#7a5236');
+box(.14,.02,.14,-.32,.14,.2,'#9a6b45');box(.14,.16,.02,-.32,.22,.27,'#9a6b45');
+box(.3,.42,.1,-.38,.21,-.38,'#6b4a33');for(const y of[.1,.22,.34])box(.1,.08,.06,-.42+Math.random()*.08,y+.04,-.38,['#2f5d8a','#a4433a','#d1a33b'][Math.floor(Math.random()*3)]);
+// right room: bed and the locked safe
+box(.3,.08,.5,.38,.06,-.15,'#5a6b8a');box(.3,.04,.12,.38,.12,-.36,'#f0ece4');
+const safe=new THREE.Group();safe.position.set(.36,0,.26);world.add(safe);
+box(.2,.2,.02,0,.1,-.09,'#3b4350',safe);box(.02,.2,.2,-.09,.1,0,'#3b4350',safe);box(.02,.2,.2,.09,.1,0,'#3b4350',safe);
+box(.2,.02,.2,0,.01,0,'#3b4350',safe);box(.2,.02,.2,0,.19,0,'#3b4350',safe);
+box(.16,.16,.02,0,.1,.095,'#56606f',safe);box(.03,.03,.02,.04,.1,.11,'#c9a227',safe); // door + dial
+// the gem inside the safe
+const gem=new THREE.Mesh(new THREE.OctahedronGeometry(.045),new THREE.MeshStandardMaterial({color:'#8fe3ff',emissive:'#2a9fd0',emissiveIntensity:1.2,transparent:true}));
+gem.position.set(.36,.1,.26);gem.renderOrder=3;world.add(gem);
+const gemHome=gem.position.clone(),gemOut=new THREE.Vector3(.36,.1,.62);
+
+// ---- 4D sight: every surface drawn faintly with its outline, nothing hides anything
+let sight=false;
+function setSight(on){
+  sight=on;$('sight').textContent='4D sight: '+(on?'on':'off');$('sight').classList.toggle('on',on);
+  for(const s of solids){const mt=s.m.material;mt.transparent=on;mt.opacity=on?.1:1;mt.depthWrite=!on;s.e.visible=on;mt.color.copy(s.color);if(on)mt.color.lerp(new THREE.Color('#b48cff'),.25);mt.needsUpdate=true}
+  gem.material.depthTest=!on;
+  msg.textContent=on?'Every room, the inside of the safe and the gem are all visible at once. Nothing blocks anything.':'Normal 3D sight: walls block your view.';
+}
+$('sight').onclick=()=>setSight(!sight);
+
+// ---- 4D reach: the gem leaves the locked safe by moving in the fourth direction
+let reach=null,outside=false;
+const cNear=new THREE.Color('#8fe3ff'),cFar=new THREE.Color('#ff6b4a');
+$('reach').onclick=()=>{if(reach)return;reach={t0:performance.now(),from:outside?gemOut:gemHome,to:outside?gemHome:gemOut};};
+function stepReach(now){
+  if(!reach)return;
+  const k=Math.min(1,(now-reach.t0)/2600);
+  // 0-0.4: slide away in 4D (fade out, shrink, shift color toward "far in 4D")
+  // 0.4-0.6: gone from our 3D space while it moves
+  // 0.6-1: slide back into 3D at the new spot
+  let w; if(k<.4)w=k/.4;else if(k<.6)w=1;else w=1-(k-.6)/.4;
+  const p=k<.5?reach.from:reach.to;gem.position.copy(p);
+  gem.material.opacity=1-w;gem.scale.setScalar(Math.max(.05,1-w*.9));
+  gem.material.color.copy(cNear).lerp(cFar,w);gem.material.emissive.copy(cNear).lerp(cFar,w).multiplyScalar(.4);
+  if(k<.4)msg.textContent='Moving into the fourth direction, out of our space…';
+  else if(k<.6)msg.textContent='Gone from 3D. In 4D, the safe has no wall in this direction.';
+  else msg.textContent='Coming back into our space, on the other side of the wall…';
+  if(k>=1){reach=null;outside=!outside;$('reach').textContent=outside?'Put it back in the safe':'Reach into the safe';msg.textContent=outside?'The gem is outside. The safe never opened.':'The gem is back inside the locked safe.'}
+}
+
+// ---- size + AR
+const msg=$('msg');
+const applySize=()=>{const v=$('size').value/100;world.scale.setScalar(renderer.xr.isPresenting?v:1)};
+$('size').addEventListener('input',applySize);
+if(navigator.xr&&isSecureContext)navigator.xr.isSessionSupported('immersive-ar').then(ok=>{$('ar').disabled=!ok;msg.textContent=ok?'Drag to look around. Tap 4D sight, then Reach into the safe.':'Drag to orbit, pinch to zoom.'}).catch(()=>{});
+else msg.textContent='Drag to orbit, pinch to zoom. Open on your phone in Chrome for walk-around AR.';
+$('ar').onclick=async()=>{
+  try{
+    const session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['dom-overlay'],domOverlay:{root:document.body}});
+    renderer.xr.setReferenceSpaceType('local');scene.background=null;
+    world.position.set(0,-.6,-1.1);
+    await renderer.xr.setSession(session);applySize();
+    msg.textContent='Walk around the house. Use Size to scale it. Then turn on 4D sight.';
+    session.addEventListener('end',()=>{scene.background=BG;world.position.set(0,0,0);applySize();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+  }catch(e){msg.textContent='Could not start AR: '+e.message}
+};
+let hidden=false;$('hide').onclick=()=>{hidden=!hidden;$('ui').style.display=hidden?'none':'';$('top').style.display=hidden?'none':'';$('hide').textContent=hidden?'Show controls':'Hide controls'};
+
+setSight(false);
+renderer.setAnimationLoop(now=>{
+  gem.rotation.y=now/900;
+  stepReach(now);
+  if(!renderer.xr.isPresenting)controls.update();
+  renderer.render(scene,camera);
+});
+</script>
+</body>
+</html>
