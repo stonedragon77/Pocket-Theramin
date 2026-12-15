@@ -32,6 +32,7 @@ button.on{background:var(--ice);color:#12262b;border-color:var(--ice)}
 <button id="hide">Hide controls</button>
 <div id="ui">
   <div id="msg"></div>
+  <div class="row"><label for="size">Size</label><input id="size" type="range" min="5" max="100" value="30"></div>
   <div class="row"><label for="xw">Turn X↔4D</label><input id="xw" type="range" min="-180" max="180" value="0"></div>
   <div class="row"><label for="yw">Turn Y↔4D</label><input id="yw" type="range" min="-180" max="180" value="0"></div>
   <div class="row"><label for="zw">Turn Z↔4D</label><input id="zw" type="range" min="-180" max="180" value="0"></div>
@@ -108,11 +109,13 @@ const controls=new OrbitControls(camera,renderer.domElement);controls.target.set
 addEventListener('resize',()=>{if(renderer.xr.isPresenting)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 
 // ---- controls
-let spin=false,dirty=true;
+let spin=false,dirty=true,arScale=.3;
+const applySize=()=>{const v=$('size').value/100;arScale=v;if(renderer.xr.isPresenting)group.scale.setScalar(v);else group.scale.setScalar(.4+v*1.2)};
+$('size').addEventListener('input',applySize);
 for(const k of['xw','yw','zw'])$(k).addEventListener('input',e=>{ang[k]=+e.target.value;dirty=true});
 $('spin').onclick=()=>{spin=!spin;$('spin').classList.toggle('on',spin)};
 $('xray').onclick=()=>{const on=mat.opacity>.6;mat.opacity=on?.35:.92;mat.depthWrite=!on;$('xray').classList.toggle('on',on)};
-$('reset').onclick=()=>{for(const k of['xw','yw','zw']){ang[k]=0;$(k).value=0}spin=false;$('spin').classList.remove('on');dirty=true;controls.reset()};
+$('reset').onclick=()=>{$('size').value=30;applySize();for(const k of['xw','yw','zw']){ang[k]=0;$(k).value=0}spin=false;$('spin').classList.remove('on');dirty=true;controls.reset()};
 let hidden=false;$('hide').onclick=()=>{hidden=!hidden;$('ui').style.display=hidden?'none':'';$('top').style.display=hidden?'none':'';$('hide').textContent=hidden?'Show controls':'Hide controls'};
 
 // ---- AR walk-through
@@ -123,15 +126,16 @@ $('ar').onclick=async()=>{
   try{
     const session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['dom-overlay'],domOverlay:{root:document.body}});
     renderer.xr.setReferenceSpaceType('local');
-    scene.background=null;group.scale.setScalar(.55);group.position.set(0,-.25,-1.3);
+    scene.background=null;group.scale.setScalar(arScale);group.position.set(0,-.25,-1.3);
     await renderer.xr.setSession(session);
     msg.textContent='Walk around it. Push your phone into the spot where it seems to cross itself.';
-    session.addEventListener('end',()=>{scene.background=BG;group.scale.setScalar(1);group.position.set(0,0,0);msg.textContent='';camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+    session.addEventListener('end',()=>{scene.background=BG;applySize();group.position.set(0,0,0);msg.textContent='';camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
   }catch(e){msg.textContent='Could not start AR: '+e.message}
 };
 
 // ---- loop
 let last=performance.now();
+applySize();
 renderer.setAnimationLoop(now=>{
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(spin){ang.zw=((ang.zw+dt*18+180)%360)-180;ang.xw=((ang.xw+dt*7+180)%360)-180;$('zw').value=ang.zw;$('xw').value=ang.xw;dirty=true}
