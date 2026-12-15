@@ -43,6 +43,7 @@ h1{font:600 24px/1.05 Unbounded,sans-serif;margin:0}
 <div id="ctl">
 <button id="go">Play</button>
 <button id="ctr">Center</button>
+<button id="hold">Sound: stays on</button>
 <button id="frets" class="on">Frets on</button>
 <label>Scale <select id="scale"><option value="pent" selected>Pentatonic</option><option value="minor">Minor</option><option value="major">Major</option><option value="chrom">Chromatic</option></select></label>
 <label>Wave <select id="wave"><option value="sine" selected>Sine</option><option value="triangle">Triangle</option><option value="sawtooth">Saw</option><option value="square">Square</option></select></label>
@@ -101,7 +102,7 @@ const scenes=[
    ix.strokeStyle=HOT;ix.lineWidth=3;ix.beginPath();
    for(let x=x0;x<=x1;x+=2){const y=my+Math.sin((x-x0)/9+p*30)*v*h*.16;x===x0?ix.moveTo(x,y):ix.lineTo(x,y)}ix.stroke();
    label(v<.1?'steady':'vibrato',(x0+x1)/2,h*.84,v<.1?DIM:ICE)}},
- {t:'Thumb sets the volume',s:'Slide the bar on the right. Wherever you leave it, the volume stays. Play and Stop turn the sound on and off.',d(w,h,p){
+ {t:'Thumb sets the volume',s:'Slide the bar on the right. Wherever you leave it, the volume stays. The Sound button picks whether it stays on or plays only while you touch.',d(w,h,p){
    const pw=Math.min(w*.62,250),ph=Math.min(h*.85,330),x=w/2-pw/2,y=h/2-ph/2;
    ix.fillStyle='#2a0d12';ix.strokeStyle=INK;ix.lineWidth=2;ix.beginPath();ix.roundRect(x,y,pw,ph,16);ix.fill();ix.stroke();
    ix.fillStyle='#170609';ix.fillRect(x+10,y+24,pw*.66,ph*.62);
@@ -141,7 +142,8 @@ const SC={pent:[0,2,4,7,9],minor:[0,2,3,5,7,8,10],major:[0,2,4,5,7,9,11],chrom:[
 const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const BASE=48,D=Math.PI/180,MAXC=70;
 let ac,osc,filt,vol,lfo,lfoG,dly,fb,wet;
-let playing=false,frets=true,echoOn=true,sensor=false;
+let playing=false,frets=true,echoOn=true,sensor=false,holdMode=false,thumb=false;
+const sounding=()=>holdMode?thumb:playing;
 let px=.5,vib=0,level=.6,curHz=130;
 let yaw=0,elev=0,yaw0=null,sYaw=0,sElev=0;
 
@@ -169,13 +171,13 @@ const hz=m=>440*Math.pow(2,(m-69)/12);
 function update(){
   const m=midiAt(px),r=Math.round(m);
   curHz=hz(m);
-  noteEl.textContent=playing&&level>.01?NN[r%12]+(Math.floor(r/12)-1):'—';
+  noteEl.textContent=sounding()&&level>.01?NN[r%12]+(Math.floor(r/12)-1):'—';
   if(!ac)return;
   const t=ac.currentTime;
   osc.frequency.setTargetAtTime(curHz,t,frets?.035:.01);
   lfoG.gain.setTargetAtTime(curHz*(Math.pow(2,vib*MAXC/1200)-1),t,.05);
   filt.frequency.setTargetAtTime(900+level*5000,t,.05);
-  vol.gain.setTargetAtTime(playing?level*level*.55:0,t,playing?.03:.08);
+  vol.gain.setTargetAtTime(sounding()?level*level*.55:0,t,sounding()?.02:.08);
 }
 
 // Pointing: direction of the phone's top edge in the room
@@ -201,20 +203,26 @@ function tick(){
 const volEl=$('vol');
 function setLevel(v){level=Math.min(1,Math.max(0,v));$('vfill').style.height=level*100+'%';$('vknob').style.bottom=level*100+'%';volEl.setAttribute('aria-valuenow',Math.round(level*100));$('vtxt').textContent=Math.round(level*100);update()}
 function fromY(e){const r=volEl.getBoundingClientRect();setLevel(1-(e.clientY-r.top)/r.height)}
-volEl.addEventListener('pointerdown',e=>{volEl.setPointerCapture(e.pointerId);fromY(e)});
+volEl.addEventListener('pointerdown',async e=>{volEl.setPointerCapture(e.pointerId);thumb=true;fromY(e);if(holdMode){await ensureAudio();update()}});
+function lift(){thumb=false;update()}
+volEl.addEventListener('pointerup',lift);volEl.addEventListener('pointercancel',lift);
 volEl.addEventListener('pointermove',e=>{if(volEl.hasPointerCapture(e.pointerId))fromY(e)});
 volEl.addEventListener('keydown',e=>{if(e.key==='ArrowUp')setLevel(level+.05);if(e.key==='ArrowDown')setLevel(level-.05)});
 setLevel(level);
 
-$('go').onclick=async()=>{
+async function ensureAudio(){
   if(!ac){
     try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
     try{build()}catch(err){msg.textContent='Your browser blocked audio here.';return}
     setTimeout(()=>{if(!sensor)msg.textContent='No motion sensors reached this page. Open it directly in Chrome.'},1500);
   }
   try{await ac.resume()}catch(e){}
+}
+$('go').onclick=async()=>{
+  await ensureAudio();if(!ac)return;
   playing=!playing;$('go').textContent=playing?'Stop':'Play';update();
 };
+$('hold').onclick=()=>{holdMode=!holdMode;$('hold').textContent=holdMode?'Sound: while touching':'Sound: stays on';$('hold').classList.toggle('on',holdMode);$('go').hidden=holdMode;msg.textContent=holdMode?'Sound plays only while your thumb is on the volume bar.':'Sound stays on at the volume you set. Tap Stop to silence it.';update()};
 $('ctr').onclick=()=>{yaw0=yaw;sYaw=0;msg.textContent='Centered. That direction is now the middle of your range.'};
 $('frets').onclick=()=>{frets=!frets;$('frets').classList.toggle('on',frets);$('frets').textContent=frets?'Frets on':'Frets off';$('scale').disabled=!frets;update()};
 $('wave').onchange=()=>{if(osc)osc.type=$('wave').value};
@@ -231,13 +239,13 @@ function draw(now){
   for(let i=0;i<=span;i++){
     const inScale=deg.includes(i%12);
     if(frets&&!inScale)continue;
-    const x=i/span*w,hit=frets&&BASE+i===cur&&playing;
+    const x=i/span*w,hit=frets&&BASE+i===cur&&sounding();
     cx.fillStyle=hit?'rgba(143,227,255,.55)':frets?'rgba(255,107,74,.13)':(i%12===0?'rgba(255,107,74,.16)':'rgba(255,107,74,.06)');
     cx.fillRect(x-1,0,2,h);
     if(i%12===0){cx.fillStyle='#7d4c52';cx.font='12px Inter,sans-serif';cx.fillText('C'+(Math.floor((BASE+i)/12)-1),x+4,16)}
   }
   const wob=still?0:Math.sin(now/1000*5.5*6.28)*vib*14;
-  const x=px*w+wob,y=h*(.85-.65*vib),on=playing&&level>.01,rad=30+level*50;
+  const x=px*w+wob,y=h*(.85-.65*vib),on=sounding()&&level>.01,rad=30+level*50;
   const g=cx.createRadialGradient(x,y,0,x,y,rad);
   g.addColorStop(0,on?'rgba(255,107,74,.9)':'rgba(255,107,74,.18)');g.addColorStop(1,'rgba(255,107,74,0)');
   cx.fillStyle=g;cx.beginPath();cx.arc(x,y,rad,0,7);cx.fill();
